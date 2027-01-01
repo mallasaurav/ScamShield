@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ pages[page] }} · ScamShield</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/chart.js"></script>
+<script defer src="/static/app.js"></script>
+</head>
+<body data-page="{{ page }}">
+{% set paths = ['M3 10L12 3L21 10V21H15V14H9V21H3Z','M3 5H21V18H9L4 22V18H3Z M7 10H17M7 14H13','M10 14L14 10M8 11L5 14A4 4 0 0 0 11 20L14 17M16 13L19 10A4 4 0 0 0 13 4L10 7','M4 20V11M11 20V4M18 20V8','M3 5V10H8M3 10A9 9 0 1 1 4 17M12 7V12L16 14','M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 11V16M12 7V8','M12 2L21 5V11Q21 18 12 22Q3 18 3 11V5Z M8 12L11 15L16 9'] %}
+{% macro icon(i) %}<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="{{ paths[i] }}"/></svg>{% endmacro %}
+<aside>
+<a class="brand" href="/">{{ icon(6) }}Scam<span>Shield</span></a>
+<nav>{% for key,name in pages.items() %}
+<a href="/{{key}}" {% if key==page %}aria-current="page"{% endif %}>{{icon(loop.index0)}}{{name}}</a>
+{% endfor %}</nav>
+<footer>{{icon(6)}} <b>Privacy first</b><p>Scan content is never saved to history.</p></footer>
+</aside>
+<main>
+<header><strong>{{pages[page]}}</strong><small>● &nbsp; {{ 'ML + rules' if ml else 'Rules only' }}</small><button id="theme" aria-label="Toggle color theme">☼</button></header>
+<article>
+{% if not page %}
+<section class="hero">
+<svg class="art" viewBox="0 0 360 300" aria-hidden="true">
+<defs><linearGradient id="blue" x2="1" y2="1"><stop stop-color="#49ffe2"/><stop offset="1" stop-color="#3674ff"/></linearGradient>
+<path id="shield" d="M180 54Q225 80 259 82V143Q259 204 180 246Q101 204 101 143V82Q135 80 180 54Z"/></defs>
+<g fill="none" stroke="#44d8ff" opacity=".45">
+<circle cx="180" cy="150" r="140" stroke-dasharray="1 8" stroke-width="5"/>
+<circle cx="180" cy="150" r="121"/>
+<ellipse cx="180" cy="150" rx="178" ry="77" transform="rotate(-22 180 150)"/>
+</g>
+<g fill="#67ffea"><circle cx="53" cy="92" r="4"/><circle cx="300" cy="164" r="5"/><circle cx="134" cy="262" r="3"/></g>
+<use href="#shield" fill="#0c2852" stroke="url(#blue)" stroke-width="6"/>
+<use href="#shield" fill="url(#blue)" opacity=".32" transform="translate(27 22) scale(.85)"/>
+<path d="M146 146L171 171L217 121" fill="none" stroke="#83ffea" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
+<label>THREAT DETECTION</label><h1>Spot scams <span>before<br>you click.</span></h1>
+<p>Check suspicious messages, emails and links.<br>See the warning signs and what to do next.</p>
+<div class="actions"><a class="primary" href="/message">{{icon(1)}}Scan message</a><a href="/url">{{icon(2)}}Check URL</a></div>
+</section>
+{% else %}
+<h1>{{pages[page]}}</h1>
+{% endif %}
+<div id="error" role="alert"></div>
+{% if page in ('message','url') %}
+{% set msg=page=='message' %}
+<section>
+<form>
+<h2><label for="value">{{ 'Message or email text' if msg else 'Website address' }}</label></h2>
+<p>{{ 'Remove personal details and secrets before scanning.' if msg else 'Only the address is inspected. No sites are opened. Bare domains assume HTTPS.' }}</p>
+<textarea id="value" rows="{{7 if msg else 2}}" required maxlength="{{10000 if msg else 2048}}" autocomplete="off" spellcheck="false" placeholder="{{ 'Paste the text here…' if msg else 'https://example.com' }}"></textarea>
+<div class="actions"><b>Try a sample</b><button type="button" data-example="0">{{'Account alert' if msg else 'Disguised link'}}</button><button type="button" data-example="1">{{'Meeting' if msg else 'Plain domain'}}</button></div>
+<p><label><input type="checkbox" id="save" checked> Save score, type and time to this browser’s history</label></p>
+<button class="primary">Scan {{ 'message' if msg else 'URL' }} →</button>
+</form>
+</section>
+<section id="result" hidden aria-live="polite"></section>
+{% elif page=='about' %}
+<section><h2>How ScamShield works</h2>
+<p>Text checks look for pressure, impersonation cues and requests for money or credentials. When enabled, a classifier trained on the UCI SMS Spam Collection adds points for spam-like wording. English SMS patterns may miss new scams or misread legitimate emails.</p>
+<p>URL checks inspect the address alone. They cannot verify the owner, redirects or page content.</p>
+<h2>Reading the score</h2><p>Matching signals add points up to 100. Low covers 0–29, medium 30–64 and high 65–100. The score is not a probability.</p>
+<h2>Your privacy</h2><p>The server processes submissions in memory. Optional history contains only scan type, score, time and identifiers. Up to 500 records per session are kept, with entries older than 30 days removed on history access. Clear history before losing your browser session.</p></section>
+{% else %}
+{% if page!='history' %}
+<div class="row"><h2>Scan overview</h2><select aria-label="Time period" id="period"><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></div>
+<div class="stats">{% for name in ['Total scans','High risk','Medium risk','Low risk'] %}<section>{{name}}<strong>0</strong></section>{% endfor %}</div>
+{% if page=='analytics' %}
+<section><h2>Daily scans by risk</h2><div class="chart"><canvas aria-label="Stacked scan counts" role="img"></canvas></div><p id="summary"></p></section>
+{% endif %}
+{% endif %}
+<section><div class="row"><h2>{{'Saved scans' if page=='history' else 'Recent scans'}}</h2>
+{% if page=='history' %}<button id="clear">Clear history</button>{% else %}<a href="/history">View all →</a>{% endif %}</div>
+<div id="records"></div></section>
+{% endif %}
+<p class="note">Risk scores are estimates. A low score never guarantees safety.</p>
+</article></main></body></html>
