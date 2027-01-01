@@ -482,7 +482,7 @@ input {
 
 @media(prefers-reduced-motion:reduce) {
     * {
-        animation: none;
-        transition: none
+        animation: none !important;
+        transition: none !important
     }
 }

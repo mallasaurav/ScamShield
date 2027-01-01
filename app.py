@@ -1,4 +1,5 @@
-import os, secrets, sqlite3, time
+import os, secrets, sqlite3, time, threading
+from collections import Counter
 from pathlib import Path
 from contextlib import closing
 from flask import Flask, request, session, render_template, jsonify, abort
@@ -22,7 +23,9 @@ def create_app(config=None):
     app.config.update(
         SECRET_KEY=os.getenv("SECRET_KEY") or secrets.token_hex(32),
         DATABASE=os.getenv("DATABASE", str(folder / "history.db")),
-        SESSION_COOKIE_SAMESITE="Strict",
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_LIMIT=60,
+        GLOBAL_LIMIT=600,
         SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1",
         MAX_CONTENT_LENGTH=65536,
     )
@@ -42,6 +45,13 @@ def create_app(config=None):
             "CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,kind TEXT,score INTEGER,created INTEGER)"
         )
         db.execute("CREATE INDEX IF NOT EXISTS owners ON scans(owner,id)")
+
+        db.execute("CREATE INDEX IF NOT EXISTS expiry ON scans(created)")
+
+    # Bounded, per-process counters. No client address or submitted content.
+    counts = Counter()
+    lock = threading.Lock()
+    minute = int(time.monotonic() // 60)
 
     @app.after_request
     def headers(response):
@@ -65,7 +75,9 @@ def create_app(config=None):
 
     @app.get("/health")
     def health():
-        return {"status": "ok"}
+        with closing(connect()) as db:
+            db.execute("SELECT id FROM scans LIMIT 1")
+        return {"status": "ok", "mode": "ml" if model is not None else "rules"}
 
     @app.get("/")
     @app.get("/<page>")
@@ -80,10 +92,29 @@ def create_app(config=None):
 
     @app.before_request
     def protect():
-        if request.path.startswith("/api/") and (
-            "owner" not in session or request.headers.get("X-ScamShield") != "1"
-        ):
+        nonlocal minute
+        if not request.path.startswith("/api/"):
+            return
+        if "owner" not in session or request.headers.get("X-ScamShield") != "1":
             return jsonify(error="Refresh the page and allow cookies."), 403
+
+        with lock:
+            now = int(time.monotonic() // 60)
+            if now != minute:
+                counts.clear()
+                minute = now
+            owner = session["owner"]
+            if (
+                counts[owner] >= app.config["SESSION_LIMIT"]
+                or counts["total"] >= app.config["GLOBAL_LIMIT"]
+            ):
+                return (
+                    jsonify(error="Request limit reached. Retry in a minute."),
+                    429,
+                    {"Retry-After": "60"},
+                )
+            counts[owner] += 1
+            counts["total"] += 1
 
     @app.post("/api/<kind>")
     def scan(kind):
@@ -98,6 +129,9 @@ def create_app(config=None):
             return jsonify(error="Enter valid input within the character limit."), 400
         try:
             raw.encode()
+        except UnicodeError:
+            return jsonify(error="Invalid Unicode input."), 400
+        try:
             answer = (
                 detection.message(raw.strip(), model)
                 if kind == "message"

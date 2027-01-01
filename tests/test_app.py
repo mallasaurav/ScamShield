@@ -132,3 +132,82 @@ def test_model_if_installed():
     assert np.isfinite(model[-1].coef_).all()
     assert np.isfinite(model.predict_proba(["hello", "claim a free prize"])).all()
     assert detection.message("Free entry win a prize call now", model)["score"] > 35
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "mailto:me@example.org",
+        "example.org..",
+        "https://[::1]example.org",
+        "//example.org",
+        "javascript://example.org",
+    ],
+)
+def test_ambiguous_addresses(value):
+    with pytest.raises(ValueError):
+        detection.url(value)
+
+
+def test_nested_address():
+    assert detection.url("example.org/?next=https://example.com")["score"] == 0
+
+
+def test_rate_limits(app):
+    app.config.update(SESSION_LIMIT=1, GLOBAL_LIMIT=2)
+    first = browser(app)
+    assert first.get("/api/history", headers=HEAD).status_code == 200
+    limited = first.get("/api/history", headers=HEAD)
+    assert limited.status_code == 429 and limited.headers["Retry-After"] == "60"
+    assert browser(app).get("/api/history", headers=HEAD).status_code == 200
+    assert browser(app).get("/api/history", headers=HEAD).status_code == 429
+    assert first.get("/health").json["status"] == "ok"
+
+
+def test_database_failure(app, tmp_path):
+    client = browser(app)
+    app.config["DATABASE"] = str(tmp_path)
+    assert client.get("/health").status_code == 503
+    assert client.get("/api/history", headers=HEAD).status_code == 503
+    assert (
+        client.post("/api/message", headers=HEAD, json={"value": "Hello"}).status_code
+        == 200
+    )
+
+
+def test_history_cap(app):
+    import time
+
+    client = browser(app)
+    with client.session_transaction() as session:
+        owner = session["owner"]
+    with sqlite3.connect(app.config["DATABASE"]) as db:
+        db.executemany(
+            "INSERT INTO scans(owner,kind,score,created) VALUES(?,?,?,?)",
+            [(owner, "message", 0, int(time.time()))] * 500,
+        )
+    client.post("/api/url", headers=HEAD, json={"value": "example.org", "save": True})
+    rows = client.get("/api/history", headers=HEAD).json
+    assert len(rows) == 500 and rows[0]["kind"] == "url" and rows[-1]["id"] == 2
+
+
+def test_bad_dataset():
+    from train import train
+
+    with pytest.raises(ValueError, match="checksum"):
+        train(b"wrong archive")
+
+
+def test_malformed_input(app):
+    c = browser(app)
+    for value in ["\ud800", "   ", 123, []]:
+        assert (
+            c.post("/api/message", headers=HEAD, json={"value": value}).status_code
+            == 400
+        )
+    assert (
+        c.post(
+            "/api/message", headers=HEAD, data="{", content_type="application/json"
+        ).status_code
+        == 400
+    )

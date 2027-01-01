@@ -1,10 +1,10 @@
 FROM python:3.12-slim
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY train.py .
-RUN python train.py && useradd -U -u 10001 shield && chown shield:shield instance
+RUN python -W error train.py && useradd -U -u 10001 shield && chown shield:shield instance
 COPY app.py detection.py ./
 COPY templates templates
 COPY static static

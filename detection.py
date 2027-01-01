@@ -74,7 +74,16 @@ def message(value, model=None):
 def url(value):
     if any(c.isspace() or ord(c) < 32 or c in '\\<>"' for c in value):
         raise ValueError
-    parsed = urlsplit(value if "://" in value else "https://" + value)
+    explicit = re.match(r"^https?://", value, re.I)
+    if not explicit and (
+        re.match(r"^[^/?#]+://", value)
+        or "@" in re.split(r"[/#?]", value)[0]
+        or value.startswith("//")
+    ):
+        raise ValueError
+    parsed = urlsplit(value if explicit else "https://" + value)
+    if parsed.netloc.endswith("..") or re.search(r"\](?!:|$)", parsed.netloc):
+        raise ValueError
     host = (parsed.hostname or "").rstrip(".").encode("idna").decode()
     if (
         parsed.scheme not in ("http", "https")

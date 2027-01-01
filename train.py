@@ -4,6 +4,7 @@ import hashlib, io, sys, zipfile
 from pathlib import Path
 from urllib.request import urlopen
 import joblib
+from math import isfinite
 from sklearn.pipeline import make_pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -36,12 +37,21 @@ def train(data):
     )
     model = make_pipeline(
         TfidfVectorizer(ngram_range=(1, 2), min_df=2),
-        LogisticRegression(solver="liblinear", class_weight="balanced", random_state=42),
+        LogisticRegression(
+            solver="liblinear", class_weight="balanced", random_state=42
+        ),
     )
     model.fit(x, y)
+    if not all(isfinite(v) for v in model[-1].coef_.flat) or not all(
+        isfinite(v) for v in model.predict_proba(test).flat
+    ):
+        raise ArithmeticError("Non-finite model output")
     print(classification_report(truth, model.predict(test), digits=3))
     Path("instance").mkdir(exist_ok=True)
-    joblib.dump(model, "instance/model.joblib")
+    target = Path("instance/model.joblib")
+    temporary = target.with_suffix(".tmp")
+    joblib.dump(model, temporary)
+    temporary.replace(target)
 
 
 if __name__ == "__main__":

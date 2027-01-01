@@ -38,6 +38,9 @@ async function api(path, method = "GET", data) {
         },
         body: JSON.stringify(data)
     });
+    if (!response.headers.get("content-type")?.includes("application/json")) {
+        throw Error("Service unavailable. Please retry shortly.");
+    }
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
     return result;
@@ -83,6 +86,9 @@ if ($("form")) {
             });
             if (value !== field.value) return;
             result.replaceChildren(element("h2", level + " risk · " + score + "/100", level));
+            if (signals.reduce((sum, item) => sum + item[0], 0) > 100) {
+                result.append(element("p", "The combined score is capped at 100."));
+            }
             for (const [points, reason] of signals) result.append(element("p", "+" + points + " · " + reason));
             if (!signals.length) result.append(element("p", "No supported warning signs matched. Other threats may still be present."));
             result.append(element("h3", "Recommended next steps"),
@@ -104,7 +110,11 @@ if ($("form")) {
 let records = [];
 const risk = score => score >= 65 ? "High" : score >= 30 ? "Medium" : "Low";
 const date = row => new Date(row.created * 1000);
-async function refresh(method, suffix = "") {
+let historyQueue = Promise.resolve();
+function refresh(method, suffix = "") {
+    historyQueue = historyQueue.then(() => loadHistory(method, suffix));
+}
+async function loadHistory(method, suffix) {
     try {
         records = await api("history" + suffix, method);
         draw();
