@@ -36,7 +36,7 @@ def train(data):
     )
     model = make_pipeline(
         TfidfVectorizer(ngram_range=(1, 2), min_df=2),
-        LogisticRegression(class_weight="balanced", random_state=42),
+        LogisticRegression(solver="liblinear", class_weight="balanced", random_state=42),
     )
     model.fit(x, y)
     print(classification_report(truth, model.predict(test), digits=3))
