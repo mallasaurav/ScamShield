@@ -1,5 +1,9 @@
 # ScamShield
 
+**[Try the live demo](https://scamshield-yykt.onrender.com/)** · [Service health](https://scamshield-yykt.onrender.com/health)
+
+The free Render instance can take a minute to wake up. Start with the built-in samples and keep personal information out of the demo.
+
 ScamShield checks suspicious messages, email text and web addresses. Each result shows a risk estimate, the points behind it and a suggested next step. **A low score never guarantees safety.**
 
 [Features](#features) · [Architecture](#architecture) · [Setup](#local-setup) · [Evaluation](#evaluation) · [Deployment](#deployment) · [Privacy](#security-and-privacy)
@@ -46,7 +50,7 @@ The training process is separate from requests. Flask renders six pages with Jin
 
 ## Local setup
 
-Use Python 3.12 to match CI. On macOS or Linux, run these commands after merging. To review the feature branch first, add `--branch feature/scamshield` immediately after `git clone`.
+Use Python 3.12 to match CI. On macOS or Linux, run these commands from a terminal.
 
 ```sh
 git clone https://github.com/mallasaurav/ScamShield.git
@@ -137,7 +141,7 @@ docker run --rm -p 127.0.0.1:8000:8000 -e SECRET_KEY="$(python -c 'import secret
 
 ### Render Blueprint
 
-1. Merge the reviewed pull request into `main` and confirm the [Actions runs](https://github.com/mallasaurav/ScamShield/actions) pass.
+1. Confirm the [Actions runs](https://github.com/mallasaurav/ScamShield/actions) pass.
 2. Sign in to the [Render Dashboard](https://dashboard.render.com/), select **New → Blueprint** and connect GitHub. Grant access to this repository.
 3. Click **Connect** beside `mallasaurav/ScamShield`. Name the Blueprint `scamshield`, choose `main` and leave the Blueprint path as `render.yaml`.
 4. Review [render.yaml](render.yaml). Expect one free Docker web service, health path `/health`, a generated SECRET_KEY and COOKIE_SECURE set to 1. The Dockerfile supplies the build and start commands.
